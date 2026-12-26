@@ -30,16 +30,20 @@ export class BuildContext {
 	 * @param {object} opts
 	 * @param {string} opts.moduleId
 	 * @param {string} opts.source   Source code, e.g. "TCE".
+	 * @param {string} [opts.packPrefix]  Prefix of the pack names, when several books share a module ("tce-")
+	 * @param {object} [opts.shared]      State shared between the books of one module: {links, foundry}
 	 */
-	constructor ({moduleId, source}) {
+	constructor ({moduleId, source, packPrefix = "", shared = null}) {
 		this.moduleId = moduleId;
 		this.source = source;
 		this.sourceFull = Parser.sourceJsonToFull(source).replace(/’/g, "'");
+		this.packPrefix = packPrefix;
 		this.packs = new Map();
-		this.links = new Map();
+		// The link registry is shared: a book can link to the documents of the others in the same module
+		this.links = shared?.links ?? new Map();
 		this.warnings = [];
 		this.skipped = [];
-		this.foundry = new FoundryData();
+		this.foundry = shared?.foundry ?? new FoundryData();
 		this.html = new HtmlRenderer({resolveLink: (tag, body) => this.resolveLink(tag, body)});
 	}
 
@@ -47,18 +51,23 @@ export class BuildContext {
 	/*  Packs and documents                         */
 	/* -------------------------------------------- */
 
+	/** Packs are addressed by their logical name ("spells"); `name` is the one in the module ("tce-spells"). */
 	pack (name, {label, type}) {
-		if (!this.packs.has(name)) this.packs.set(name, {name, label, type, docs: [], folders: new Map()});
+		if (!this.packs.has(name)) this.packs.set(name, {name: `${this.packPrefix}${name}`, label, type, docs: [], folders: new Map()});
 		return this.packs.get(name);
 	}
 
+	_packName (pack) {
+		return this.packs.get(pack)?.name ?? `${this.packPrefix}${pack}`;
+	}
+
 	docId (pack, key) {
-		return makeId(this.moduleId, pack, key);
+		return makeId(this.moduleId, this._packName(pack), key);
 	}
 
 	uuid (pack, id) {
-		const {type} = this.packs.get(pack);
-		return `Compendium.${this.moduleId}.${pack}.${type}.${id}`;
+		const {name, type} = this.packs.get(pack);
+		return `Compendium.${this.moduleId}.${name}.${type}.${id}`;
 	}
 
 	/** Folder inside a pack (created only once); returns its id. */
@@ -66,7 +75,7 @@ export class BuildContext {
 		const p = this.packs.get(pack);
 		const key = `${parentId || ""}/${name}`;
 		if (!p.folders.has(key)) {
-			const _id = makeId(this.moduleId, pack, "folder", key);
+			const _id = makeId(this.moduleId, p.name, "folder", key);
 			p.folders.set(key, {
 				_id,
 				_key: `!folders!${_id}`,

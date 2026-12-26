@@ -1,0 +1,29 @@
+{
+	"moduleId": "5etools-library",
+	"title": "5etools Library",
+	"edition": "2024",
+	"books": [
+		{"source": "TCE"},
+		{"source": "XGE", "keepReprintsOf": ["item"], "bookSections": ["Awarding Magic Items"]},
+		{"source": "BMT"},
+		{"source": "AU"},
+		{"source": "EGW"},
+		{"source": "ERLW"},
+		{"source": "FTD"},
+		{"source": "BGG"},
+		{"source": "GGR"},
+		{"source": "CoA"},
+		{"source": "WDH"},
+		{"source": "CoS"},
+		{"source": "BGDIA"},
+		{"source": "ToA"},
+		{"source": "WDMM"},
+		{"source": "SKT"},
+		{"source": "IDRotF"},
+		{"source": "WBtW"},
+		{"source": "PaBTSO"},
+		{"source": "OotA"},
+		{"source": "TftYP"},
+		{"source": "PotA"}
+	]
+}

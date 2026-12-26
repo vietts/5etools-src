@@ -1,9 +1,11 @@
 /**
- * Builds a Foundry module with the compendiums of one source.
+ * Builds a Foundry module with the compendiums of one source, or of several (bundle).
  *
  * Two passes: first every entry gets its `_id` and is registered as a link target,
  * then the conversion runs. That way `{@spell ...}`, `{@creature ...}` and so on
- * become `@UUID[...]` links whatever order the documents are built in.
+ * become `@UUID[...]` links whatever order the documents are built in. In a bundle
+ * the first pass runs for every book before any conversion, so links between books
+ * of the same module work too.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +20,7 @@ import {convertMonster} from "./convert/monster.mjs";
 import {convertBookSection, convertHazard, convertObject, convertRule} from "./convert/journal.mjs";
 import {featItem} from "./convert/common.mjs";
 import {slugify} from "./ids.mjs";
-import {applyFoundryData} from "./foundry-data.mjs";
+import {applyFoundryData, FoundryData} from "./foundry-data.mjs";
 
 const PACKS = {
 	"spells": {label: "Spells", type: "Item"},
@@ -51,6 +53,49 @@ function spellFolder (level) {
  */
 export async function build (opts) {
 	const ctx = new BuildContext({moduleId: opts.moduleId, source: opts.source});
+	const convert = await planBook(ctx, opts);
+	convert();
+	const result = await writeModule([ctx], {
+		...opts,
+		title: `${ctx.sourceFull} (5etools)`,
+		description: `Compendiums for dnd5e generated from the 5etools data (${ctx.sourceFull}, ${opts.edition === "2024" ? "latest versions, 2024 classes" : "2014 versions"}). For personal use.`,
+	});
+	return {ctx, ...result};
+}
+
+/**
+ * One module with several books: each book has its own packs ("tce-spells", "xge-spells"...),
+ * grouped in the sidebar under a folder per book, inside "Books" or "Adventures".
+ *
+ * @param {object} opts
+ * @param {string} opts.moduleId
+ * @param {string} opts.title
+ * @param {string} opts.edition
+ * @param {object[]} opts.books   [{source, keepReprints, keepReprintsOf, bookSections}]
+ * @param {string} opts.outDir
+ * @param {boolean} opts.pack
+ */
+export async function buildBundle (opts) {
+	const shared = {links: new Map(), foundry: new FoundryData()};
+	const ctxs = [];
+	const converts = [];
+	for (const book of opts.books) {
+		const ctx = new BuildContext({moduleId: opts.moduleId, source: book.source, packPrefix: `${book.source.toLowerCase()}-`, shared});
+		converts.push(await planBook(ctx, {...book, edition: opts.edition}));
+		ctxs.push(ctx);
+	}
+	converts.forEach(convert => convert());
+	const result = await writeModule(ctxs, {
+		...opts,
+		description: `Compendiums for dnd5e generated from the 5etools data: ${ctxs.map(c => c.sourceFull).join(", ")}. For personal use.`,
+	});
+	return {ctxs, ...result};
+}
+
+/**
+ * Selection and first pass for one book. Returns the function that runs the second pass.
+ */
+async function planBook (ctx, opts) {
 	for (const [name, meta] of Object.entries(PACKS)) ctx.pack(name, {...meta, label: `${meta.label} (${opts.source})`});
 
 	const sel = await selectEntries(ctx, opts);
@@ -90,7 +135,12 @@ export async function build (opts) {
 		.map(e => plan("items", "item", e));
 
 	/* ---------------- Pass 2: conversion ---------------- */
+	return () => convertBook(ctx, opts, {spells, items, extraItems, feats, options, races, monsters, variantrules, hazards, objects, classes, subclasses, optionalClassFeatures});
+}
+
+function convertBook (ctx, opts, {spells, items, extraItems, feats, options, races, monsters, variantrules, hazards, objects, classes, subclasses, optionalClassFeatures}) {
 	const add = (pack, doc) => ctx.addDoc(pack, doc);
+	const rules = opts.edition === "2024" ? "2024" : "2014";
 
 	spells.forEach(({id, ent}) => add("spells", convertSpell(ctx, {id, ent, folder: ctx.folder("spells", spellFolder(ent.level))})));
 
@@ -142,21 +192,24 @@ export async function build (opts) {
 		const id = ctx.docId("rules", `book|${opts.source}|${section.name}`);
 		add("rules", convertBookSection(ctx, {id, section, folder: ctx.folder("rules", "Book")}));
 	}
-
-	/* ---------------- Writing ---------------- */
-	const result = await writeModule(ctx, opts);
-	return {ctx, ...result};
 }
 
 /* -------------------------------------------- */
 
-async function writeModule (ctx, opts) {
-	const moduleDir = path.join(opts.outDir, ctx.moduleId);
-	const srcDir = path.join(opts.outDir, "src", ctx.moduleId);
+/**
+ * Writes the JSON sources, module.json and (with opts.pack) the LevelDB packs.
+ * With one context the packs go in a sidebar folder named after the book; with several
+ * (bundle) in a folder per book, under "Books" and "Adventures" inside opts.title.
+ */
+async function writeModule (ctxs, opts) {
+	const moduleId = ctxs[0].moduleId;
+	const moduleDir = path.join(opts.outDir, moduleId);
+	const srcDir = path.join(opts.outDir, "src", moduleId);
 	fs.rmSync(moduleDir, {recursive: true, force: true});
 	fs.rmSync(srcDir, {recursive: true, force: true});
 
-	const packs = [...ctx.packs.values()].filter(p => p.docs.length);
+	const usedPacks = ctx => [...ctx.packs.values()].filter(p => p.docs.length);
+	const packs = ctxs.flatMap(usedPacks);
 
 	for (const p of packs) {
 		const dir = path.join(srcDir, p.name);
@@ -175,11 +228,31 @@ async function writeModule (ctx, opts) {
 		}
 	}
 
+	const bookFolder = (ctx, sort) => ({name: ctx.sourceFull, sorting: "m", sort, color: null, packs: usedPacks(ctx).map(p => p.name), folders: []});
+	let packFolders;
+	if (ctxs.length === 1) {
+		packFolders = [bookFolder(ctxs[0], 0)];
+	} else {
+		const byName = (a, b) => a.sourceFull.localeCompare(b.sourceFull);
+		const adventures = ctxs.filter(c => Parser.SOURCES_ADVENTURES.has(c.source)).sort(byName);
+		const books = ctxs.filter(c => !Parser.SOURCES_ADVENTURES.has(c.source)).sort(byName);
+		packFolders = [{
+			name: opts.title,
+			sorting: "m",
+			color: null,
+			packs: [],
+			folders: [
+				{name: "Books", sorting: "a", sort: 0, color: null, packs: [], folders: books.map((c, i) => bookFolder(c, i))},
+				{name: "Adventures", sorting: "a", sort: 1, color: null, packs: [], folders: adventures.map((c, i) => bookFolder(c, i))},
+			].filter(f => f.folders.length),
+		}];
+	}
+
 	const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
 	const manifest = {
-		id: ctx.moduleId,
-		title: `${ctx.sourceFull} (5etools)`,
-		description: `Compendiums for dnd5e generated from the 5etools data (${ctx.sourceFull}, ${opts.edition === "2024" ? "latest versions, 2024 classes" : "2014 versions"}). For personal use.`,
+		id: moduleId,
+		title: opts.title,
+		description: opts.description,
 		version,
 		authors: [{name: "5etools-src"}],
 		compatibility: {minimum: "13", verified: "13"},
@@ -193,7 +266,7 @@ async function writeModule (ctx, opts) {
 			ownership: {PLAYER: "OBSERVER", ASSISTANT: "OWNER"},
 			flags: {},
 		})),
-		packFolders: [{name: ctx.sourceFull, sorting: "m", color: null, packs: packs.map(p => p.name), folders: []}],
+		packFolders,
 		flags: {},
 	};
 	fs.mkdirSync(moduleDir, {recursive: true});
@@ -205,7 +278,7 @@ async function writeModule (ctx, opts) {
 		try {
 			({compilePack} = await import("@foundryvtt/foundryvtt-cli"));
 		} catch {
-			ctx.warn("@foundryvtt/foundryvtt-cli is not installed (run `npm install` in foundry/): only the JSON sources were written");
+			ctxs[0].warn("@foundryvtt/foundryvtt-cli is not installed (run `npm install` in foundry/): only the JSON sources were written");
 		}
 		if (compilePack) {
 			for (const p of packs) await compilePack(path.join(srcDir, p.name), path.join(moduleDir, "packs", p.name));
