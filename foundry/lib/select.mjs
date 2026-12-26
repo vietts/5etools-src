@@ -4,7 +4,7 @@
  * Rules (edition "2024", the default):
  * - only entries whose source is the requested one;
  * - an entry with `reprintedAs` is dropped: its latest version lives in another book
- *   (unless --keep-reprints);
+ *   (unless --keep-reprints, or --keep-reprints-of for that type);
  * - a subclass appears once per class version (PHB and XPHB): the version for the
  *   2024 class is kept. If any version of the subclass has been reprinted, the whole
  *   subclass is dropped;
@@ -19,14 +19,28 @@ import {loadAll, sourceOf} from "./env.mjs";
 
 const isReprinted = ent => !!ent.reprintedAs?.length;
 
+/**
+ * A generic variant ("Adamantine Weapon", "Moon-Touched Sword") is expanded by the site onto
+ * every base item of every book, futuristic weapons included. Only the core books' base
+ * items are kept, without modern and futuristic firearms.
+ */
+const CORE_BASE_SOURCES = new Set(["PHB", "XPHB", "DMG", "XDMG"]);
+const skipVariant = it => {
+	if (!it.genericVariant || !it._baseName) return null;
+	if (it.age === "futuristic" || it.age === "modern") return `variante su arma ${it.age === "futuristic" ? "futuristica" : "moderna"} (${it._baseName})`;
+	if (!CORE_BASE_SOURCES.has(it._baseSource)) return `variante su oggetto di un altro manuale (${it._baseName}|${it._baseSource})`;
+	return null;
+};
+
 const reprintTarget = ent => (ent.reprintedAs || []).map(it => (typeof it === "string" ? it : it.uid)).join(", ");
 
-export async function selectEntries (ctx, {source, edition, keepReprints}) {
+export async function selectEntries (ctx, {source, edition, keepReprints, keepReprintsOf = []}) {
+	const keepsReprint = prop => keepReprints || keepReprintsOf.includes(prop.toLowerCase());
 	const S = source.toLowerCase();
 	const fromSource = ent => (sourceOf(ent) || "").toLowerCase() === S;
 
 	const keep = prop => ent => {
-		if (!keepReprints && isReprinted(ent)) {
+		if (!keepsReprint(prop) && isReprinted(ent)) {
 			ctx.skip(prop, ent, `ristampato come ${reprintTarget(ent)}`);
 			return false;
 		}
@@ -58,7 +72,7 @@ export async function selectEntries (ctx, {source, edition, keepReprints}) {
 	const subclasses = [];
 	for (const versions of groups.values()) {
 		const reprinted = versions.find(isReprinted);
-		if (reprinted && !keepReprints) {
+		if (reprinted && !keepsReprint("subclass")) {
 			ctx.skip("subclass", versions[0], `ristampata come ${reprintTarget(reprinted)}`);
 			continue;
 		}
@@ -111,7 +125,14 @@ export async function selectEntries (ctx, {source, edition, keepReprints}) {
 		classFeatures,
 		optionalfeatures,
 		spells: (await pick("spell")).filter(keep("spell")),
-		items: (await pick("item")).filter(it => !it._isItemGroup).filter(keep("item")),
+		items: (await pick("item"))
+			.filter(it => !it._isItemGroup)
+			.filter(it => {
+				const why = skipVariant(it);
+				if (why) ctx.skip("item", it, why);
+				return !why;
+			})
+			.filter(keep("item")),
 		feats: (await pick("feat")).filter(keep("feat")),
 		races: (await pick("race")).filter(r => !r._versionBase_isVersion).filter(keep("race")),
 		monsters: (await pick("monster")).filter(keep("monster")),

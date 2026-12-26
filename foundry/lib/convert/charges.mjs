@@ -39,7 +39,8 @@ function spellName (uid) {
 /** Short name from the sentence: "...expend 1 charge to replace one of your..." -> "Replace One of Your Prepared…" */
 function labelFrom (sentence, matchEnd) {
 	const rest = Renderer.stripTags(sentence.slice(matchEnd));
-	const m = /^\s*(?:to|and)\s+([^,.;]+)/i.exec(rest);
+	// "...charge from the instrument and write...", "...of its charges, speak the name..."
+	const m = /^\s*(?:from (?:the|its) [\w'’-]+\s*)?,?\s*(?:(?:to|and)\s+)?([a-z][^,.;]+)/i.exec(rest);
 	if (!m) return null;
 	const words = m[1].trim().split(/\s+/);
 	const label = words.slice(0, 5).join(" ") + (words.length > 5 ? "…" : "");

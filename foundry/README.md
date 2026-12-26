@@ -21,6 +21,12 @@ Output in `foundry/dist/`:
 | `src/5etools-tce/` | Un JSON per documento, leggibile e confrontabile fra una build e l'altra |
 | `5etools-tce-report.md` | Cosa è entrato, cosa è stato escluso e perché, avvisi |
 
+Per Xanathar con i suoi oggetti magici, anche se ristampati nella DMG 2024, e la sezione sulla distribuzione degli oggetti:
+
+```bash
+node foundry/build.mjs --source XGE --keep-reprints-of item --book-section "Awarding Magic Items"
+```
+
 ### Opzioni
 
 | Opzione | Default | Effetto |
@@ -28,6 +34,8 @@ Output in `foundry/dist/`:
 | `--source <codice>` | `TCE` | Fonte da convertire. I codici sono in `js/parser.js` |
 | `--edition 2024\|2014` | `2024` | Versione delle classi a cui agganciare le sottoclassi |
 | `--keep-reprints` | no | Tiene anche le voci ristampate in un altro manuale |
+| `--keep-reprints-of <tipi>` | — | Come sopra, ma solo per i tipi indicati, separati da virgola (`item`, `spell`, `feat`, `subclass`, `optionalfeature`...) |
+| `--book-section <nome>` | — | Aggiunge al compendio Rules una sezione del libro, cercata per nome. Ripetibile |
 | `--module-id <id>` | `5etools-<fonte>` | Id del modulo Foundry |
 | `--out <cartella>` | `foundry/dist` | Cartella di output |
 | `--no-pack` | no | Scrive solo i sorgenti JSON, senza compilare i LevelDB |
@@ -62,6 +70,7 @@ Conversioni principali:
 - **Classi.** Punti ferita, sottoclasse, aumenti di caratteristica, tiri salvezza e competenze iniziali, tabella di classe nella descrizione.
 - **Oggetti.** Bonus magico delle armi, bonus a incantesimi, CA, tiri salvezza e resistenze come Active Effect trasferiti. Cariche e ricarica.
 - **Cariche.** Ogni uso delle cariche descritto nel testo diventa un'attività che le scala, con il tipo di azione giusto (azione, azione bonus, reazione, 1 minuto). "Spendi fino a 3 cariche per 1d8 danni ciascuna" diventa un'attività con scaling; "spendi 1 carica per lanciare X" diventa un'attività *Cast*, collegata all'incantesimo se è nello stesso modulo, altrimenti un'attività *Cast X* che scala le cariche e rimanda al testo. Se il testo non descrive usi riconoscibili, c'è un'attività generica *Use Charges*. Gli oggetti con attività scritte a mano in `foundry*.json` usano solo quelle.
+- **Varianti generiche.** Le varianti che il sito espande su ogni arma o armatura (per esempio *Adamantine Weapon*, *Moon-Touched Sword*) finiscono in una sottocartella per variante. Restano fuori quelle su armi moderne o futuristiche e su oggetti base di manuali diversi da PHB, XPHB, DMG e XDMG.
 - **Oggetti monouso.** Gli oggetti marcati come consumabili (per esempio gli Spellwrought Tattoo) sono di tipo consumabile con un solo uso e si eliminano da soli quando lo usi.
 - **Creature.** Caratteristiche, CA, PF, sensi, tratti, competenze. Ogni tratto o azione è un oggetto incorporato; attacchi e tiri salvezza diventano attività.
 - **Dati `foundry*.json`.** Attività, effetti, advancement e `system` scritti a mano per dnd5e sostituiscono quelli dedotti. Esempio: *Summon Shadowspawn* evoca direttamente le tre Shadow Spirit del compendio.

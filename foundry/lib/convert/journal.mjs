@@ -17,6 +17,12 @@ function page (docId, name, content) {
 	};
 }
 
+/** A section of the book (e.g. "Awarding Magic Items"), with its subsections, as one journal entry. */
+export function convertBookSection (ctx, {id, section, folder = null}) {
+	const entries = section.entries || [];
+	return {_id: id, name: section.name, folder, pages: [page(id, section.name, ctx.html.render(entries))], categories: []};
+}
+
 export function convertRule (ctx, {id, ent, folder = null}) {
 	return {_id: id, name: ent.name, folder, pages: [page(id, ent.name, ctx.html.render(ent.entries))], categories: []};
 }

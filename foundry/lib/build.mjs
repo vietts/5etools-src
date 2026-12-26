@@ -15,7 +15,7 @@ import {convertFeat, convertOptionalFeature, optionalFeatureGroup} from "./conve
 import {convertClass, convertFeatures, convertSubclass, planFeatures, subEntities} from "./convert/class.mjs";
 import {convertRace} from "./convert/race.mjs";
 import {convertMonster} from "./convert/monster.mjs";
-import {convertHazard, convertObject, convertRule} from "./convert/journal.mjs";
+import {convertBookSection, convertHazard, convertObject, convertRule} from "./convert/journal.mjs";
 import {featItem} from "./convert/common.mjs";
 import {slugify} from "./ids.mjs";
 import {applyFoundryData} from "./foundry-data.mjs";
@@ -43,6 +43,8 @@ function spellFolder (level) {
  * @param {string} opts.source
  * @param {string} opts.edition       "2024" | "2014"
  * @param {boolean} opts.keepReprints
+ * @param {string[]} [opts.keepReprintsOf] Types whose reprinted entries are kept anyway (e.g. ["item"])
+ * @param {string[]} [opts.bookSections]  Names of book sections to add to the Rules pack
  * @param {string} opts.moduleId
  * @param {string} opts.outDir        Output folder (the module ends up in outDir/<moduleId>)
  * @param {boolean} opts.pack         Compile LevelDB with the Foundry CLI
@@ -95,6 +97,8 @@ export async function build (opts) {
 	[...items, ...extraItems].forEach(({id, ent}) => {
 		const doc = convertItem(ctx, {id, ent});
 		doc.folder = ctx.folder("items", ITEM_FOLDERS[doc.type] ?? "Other");
+		// Variants expanded onto each base item ("Adamantine Longsword"...) go in a subfolder per variant
+		if (ent.genericVariant?.name) doc.folder = ctx.folder("items", ent.genericVariant.name, doc.folder);
 		add("items", doc);
 	});
 
@@ -128,6 +132,16 @@ export async function build (opts) {
 	variantrules.forEach(({id, ent}) => add("rules", convertRule(ctx, {id, ent, folder: ctx.folder("rules", "Variant Rules")})));
 	hazards.forEach(({id, ent}) => add("rules", convertHazard(ctx, {id, ent, folder: ctx.folder("rules", "Hazards")})));
 	objects.forEach(({id, ent}) => add("rules", convertObject(ctx, {id, ent, folder: ctx.folder("rules", "Objects")})));
+
+	for (const name of opts.bookSections || []) {
+		const section = findBookSection(opts.source, name);
+		if (!section) {
+			ctx.warn(`sezione del libro non trovata: "${name}"`);
+			continue;
+		}
+		const id = ctx.docId("rules", `book|${opts.source}|${section.name}`);
+		add("rules", convertBookSection(ctx, {id, section, folder: ctx.folder("rules", "Book")}));
+	}
 
 	/* ---------------- Writing ---------------- */
 	const result = await writeModule(ctx, opts);
@@ -200,4 +214,27 @@ async function writeModule (ctx, opts) {
 	}
 
 	return {moduleDir, srcDir, packs, compiled};
+}
+
+/* -------------------------------------------- */
+
+/** The first section or subsection of the book with this name (case ignored), searched depth-first. */
+function findBookSection (source, name) {
+	const file = path.join("data", "book", `book-${source.toLowerCase()}.json`);
+	if (!fs.existsSync(file)) return null;
+	const want = name.toLowerCase();
+	const find = node => {
+		if (Array.isArray(node)) {
+			for (const it of node) {
+				const found = find(it);
+				if (found) return found;
+			}
+			return null;
+		}
+		if (!node || typeof node !== "object") return null;
+		if (typeof node.name === "string" && node.name.toLowerCase() === want && node.entries) return node;
+		return find(node.entries);
+	};
+	const books = JSON.parse(fs.readFileSync(file, "utf-8")).bookData || [];
+	return find(books.map(it => it.data));
 }

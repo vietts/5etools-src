@@ -18,6 +18,11 @@ const HELP = `Uso: node foundry/build.mjs [opzioni]
   --edition <2024|2014> 2024: sottoclassi per le classi 2024, niente privilegi
                         opzionali per le classi 2014 (default). 2014: il contrario
   --keep-reprints       Tiene anche le voci ristampate in un altro manuale
+  --keep-reprints-of <tipi>
+                        Come sopra, ma solo per questi tipi, separati da virgola
+                        (item, spell, feat, subclass, optionalfeature, race, monster...)
+  --book-section <nome> Aggiunge al compendio Rules una sezione del libro, per nome
+                        (ripetibile). Es. --book-section "Awarding Magic Items"
   --module-id <id>      Id del modulo Foundry (default: 5etools-<fonte>)
   --out <cartella>      Cartella di output (default: foundry/dist)
   --no-pack             Scrive solo i sorgenti JSON, senza compilare i LevelDB
@@ -29,6 +34,8 @@ const {values: args} = parseArgs({
 		"source": {type: "string", default: "TCE"},
 		"edition": {type: "string", default: "2024"},
 		"keep-reprints": {type: "boolean", default: false},
+		"keep-reprints-of": {type: "string", default: ""},
+		"book-section": {type: "string", multiple: true, default: []},
 		"module-id": {type: "string"},
 		"out": {type: "string"},
 		"no-pack": {type: "boolean", default: false},
@@ -64,6 +71,8 @@ const {ctx, moduleDir, srcDir, packs, compiled} = await build({
 	source,
 	edition: args.edition,
 	keepReprints: args["keep-reprints"],
+	keepReprintsOf: args["keep-reprints-of"].split(",").map(it => it.trim().toLowerCase().replace(/s$/, "")).filter(Boolean),
+	bookSections: args["book-section"],
 	moduleId,
 	outDir,
 	pack: !args["no-pack"],
@@ -73,7 +82,7 @@ const {ctx, moduleDir, srcDir, packs, compiled} = await build({
 const lines = [];
 lines.push(`# ${ctx.sourceFull}: compendi Foundry`, "");
 lines.push(`- Modulo: \`${moduleId}\``);
-lines.push(`- Edizione: ${args.edition}${args["keep-reprints"] ? ", ristampe incluse" : ""}`);
+lines.push(`- Edizione: ${args.edition}${args["keep-reprints"] ? ", ristampe incluse" : ""}${args["keep-reprints-of"] ? `, ristampe incluse per: ${args["keep-reprints-of"]}` : ""}`);
 lines.push(`- Generato: ${new Date().toISOString()}`, "");
 lines.push("## Compendi", "", "| Compendio | Tipo | Documenti |", "|---|---|---|");
 packs.forEach(p => lines.push(`| ${p.label} | ${p.type} | ${p.docs.length} |`));
