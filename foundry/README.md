@@ -73,6 +73,7 @@ Conversioni principali:
 - **Varianti generiche.** Le varianti che il sito espande su ogni arma o armatura (per esempio *Adamantine Weapon*, *Moon-Touched Sword*) finiscono in una sottocartella per variante. Restano fuori quelle su armi moderne o futuristiche e su oggetti base di manuali diversi da PHB, XPHB, DMG e XDMG.
 - **Oggetti monouso.** Gli oggetti marcati come consumabili (per esempio gli Spellwrought Tattoo) sono di tipo consumabile con un solo uso e si eliminano da soli quando lo usi.
 - **Creature.** Caratteristiche, CA, PF, sensi, tratti, competenze. Ogni tratto o azione è un oggetto incorporato; attacchi e tiri salvezza diventano attività.
+- **Creature.** I PNG con solo nome e tipo, senza statistiche (per esempio i personaggi minori delle avventure), vengono esclusi: finiscono nel report.
 - **Dati `foundry*.json`.** Attività, effetti, advancement e `system` scritti a mano per dnd5e sostituiscono quelli dedotti. Esempio: *Summon Shadowspawn* evoca direttamente le tre Shadow Spirit del compendio.
 
 Gli `_id` sono deterministici: rigenerando il modulo restano uguali, quindi i link e gli oggetti già importati nei mondi non si rompono.

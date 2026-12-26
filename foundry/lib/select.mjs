@@ -135,7 +135,13 @@ export async function selectEntries (ctx, {source, edition, keepReprints, keepRe
 			.filter(keep("item")),
 		feats: (await pick("feat")).filter(keep("feat")),
 		races: (await pick("race")).filter(r => !r._versionBase_isVersion).filter(keep("race")),
-		monsters: (await pick("monster")).filter(keep("monster")),
+		monsters: (await pick("monster"))
+			.filter(m => {
+				// Named NPCs with no stat block (only name, size and type): there is nothing to put on a sheet
+				if (m.hp == null && m.cr == null && !m.ac) { ctx.skip("monster", m, "PNG senza statistiche"); return false; }
+				return true;
+			})
+			.filter(keep("monster")),
 		variantrules: (await pick("variantrule")).filter(keep("variantrule")),
 		hazards: (await pick("hazard")).filter(keep("hazard")),
 		objects: (await pick("object")).filter(keep("object")),

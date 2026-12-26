@@ -167,6 +167,12 @@ function convertActivity (ctx, doc, act, {_id, effectIds}) {
 	const out = resolveRefs(ctx, structuredClone(act), doc);
 	delete out.foundryId;
 	out._id = _id;
+	// In the site's data the description is a note with 5etools tags; dnd5e wants {chatFlavor}
+	const note = out.descriptionEntries ?? out.description;
+	delete out.descriptionEntries;
+	if (typeof note === "string" || Array.isArray(note)) {
+		out.description = {chatFlavor: [note].flat().filter(it => typeof it === "string").map(it => Renderer.stripTags(it)).join(" ")};
+	}
 	if (out.effects) out.effects = out.effects.map(it => mapEffectRef(it, effectIds)).filter(it => it._id);
 
 	// `{prop, uid}` points to an item on the character's sheet: there is no way to resolve it here
@@ -197,6 +203,9 @@ function convertEffect (ctx, doc, eff, {_id, isActivityEffect}) {
 		priority: ch.priority ?? null,
 	}));
 	out.statuses ??= [];
+	if (out.descriptionEntries) out.description = ctx.html.render(out.descriptionEntries);
+	else if (typeof out.description === "string") out.description = ctx.html.text(out.description);
+	delete out.descriptionEntries;
 	out.description ??= "";
 	out.flags ??= {};
 	return out;

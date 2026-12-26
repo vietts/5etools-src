@@ -110,7 +110,8 @@ export function itemUses (ent) {
 			? {period, type: "formula", formula: amount.replace(/\s+/g, "")}
 			: {period, type: "recoverAll"});
 	}
-	return {max: String(ent.charges), spent: 0, recovery};
+	// Sometimes the maximum is a roll ("{@dice 1d6 + 1}"): dnd5e takes a formula
+	return {max: Renderer.stripTags(String(ent.charges)).replace(/\s+/g, ""), spent: 0, recovery};
 }
 
 /** Active Effect for items and features. */
