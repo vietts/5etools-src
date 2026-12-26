@@ -53,7 +53,7 @@ Reference tecnica per leggere i dati con uno script Python.
 | `magicvariants.json` | `magicvariant` | 230 |
 | `optionalfeatures.json` | `optionalfeature` | 233 |
 | `feats.json` | `feat` | 317 |
-| `races.json` | `race`, `subrace` | 177, 93 |
+| `races.json` | `race`, `subrace` | 177, 98 |
 | `backgrounds.json` | `background` | 175 |
 | `variantrules.json` | `variantrule` | 231 |
 | `conditionsdiseases.json` | `condition`, `disease`, `status` | |
@@ -116,11 +116,17 @@ I nomi completi dei codici fonte stanno in `js/parser.js`, in `Parser.SOURCE_JSO
 | `classFeature` | `name`, `className`, `classSource`, `level`, `source` |
 | `subclassFeature` | `name`, `className`, `classSource`, `subclassShortName`, `subclassSource`, `level`, `source` |
 | `subrace` | `name`, `raceName`, `raceSource`, `source` |
+| `raceFeature` (solo `foundry-races.json`) | `name`, `raceName`, `raceSource`, `source` |
 | `deity` | `name`, `pantheon`, `source` |
 | `card` | `name`, `set`, `source` |
+| `itemType`, `itemProperty` | `abbreviation`, `source` (26 `itemProperty` su 27 non hanno `name`) |
 | `magicvariant` | `name`, `source` oppure `inherits.source` |
 
 Con queste chiavi non ci sono collisioni nei tipi di gioco. Fa eccezione `subclassFluff`, con due nomi doppi.
+
+**`raceFeature`** esiste solo in `foundry-races.json`. Con la sola regola generale le 117 voci diventano 63 chiavi: per esempio il *Breath Weapon* di ogni colore di Dragonborn (PHB, XPHB, EGW, FTD) collide con gli altri.
+
+**Voci senza `name`.** 5 `subrace` del PHB non hanno nome: Human, Dragonborn, Half-Elf, Half-Orc e Tiefling. Sono la sottorazza "base" e contengono meccaniche vere, come il +1 a tutte le caratteristiche dell'umano. Nella chiave il nome vale stringa vuota; non vanno scartate.
 
 `magicvariant` è il caso anomalo: quasi nessuna voce ha `source` alla radice (5 su 230). La fonte sta in `inherits.source`, e senza quella `+1 Weapon` 2014 e 2024 collidono.
 
@@ -151,13 +157,23 @@ Bolstering Magic|Barbarian||Wild Magic|TCE|6
 
 ### Fonte di default per i riferimenti generici
 
-| Default | Tipi |
+La fonte di default dipende dal **tag**, non dal tipo di dati (`prop`): è il `defaultSource` delle definizioni in `Renderer.tag` (`js/render.js`), letto da `Parser.getTagSource`.
+
+| Default | Tag |
 |---|---|
-| `PHB` | `spell`, `class`, `subclass`, `condition`, `status`, `background`, `race`, `optfeature`, `feat`, `deity`, `action`, `language`, `skill`, `sense`, `itemProperty`, `quickref` |
+| `PHB` | `spell`, `class`, `subclass`, `classFeature`, `subclassFeature`, `condition`, `status`, `background`, `race`, `optfeature`, `feat`, `deity`, `action`, `language`, `skill`, `sense`, `itemProperty`, `quickref`, `cite` |
 | `DMG` | `item`, `disease`, `reward`, `object`, `trap`, `hazard`, `variantrule`, `table`, `card`, `deck`, `itemEntry` |
 | `MM` | `creature`, `legroup` |
 | `XPHB` | `itemMastery` |
 | `XDMG` | `facility` |
+| `MTF` | `boon`, `cult` |
+| `MOT` | `charoption` |
+| `GoS` | `vehicle`, `vehupgrade` |
+| `HF` | `recipe` |
+| `CaBoMP` | `crochet` |
+| `UATheMysticClass` | `psionic` |
+
+Quando si parte dal tipo di dati, prima si passa al tag con `Parser.PROP_TO_TAG`: `monster` → `creature`, `optionalfeature` → `optfeature`, `baseitem`, `magicvariant` e `itemGroup` → `item`, `tableGroup` → `table`, `vehicleUpgrade` → `vehupgrade`, `crochetPattern` → `crochet`. Gli altri tipi hanno lo stesso nome del tag. Così `monster` "Goblin" senza fonte è `MM`, non `PHB`.
 
 Attenzione a `item`: `{@item longsword}` senza fonte punta a `DMG`, quindi i riferimenti a un'arma base portano sempre la fonte esplicita.
 
@@ -242,6 +258,7 @@ Mappa **proprietà → modifica** (o lista di modifiche). La proprietà può ess
 | `insertArr` | 46 | `index`, `items` | Inserisce; `-1` significa in coda |
 | `removeArr` | 45 | `names` oppure `items` | Rimuove |
 | `appendIfNotExistsArr` | 24 | `items` | Aggiunge se assente |
+| `renameArr` | 73 | `renames`: `[{"rename", "with"}]` | Rinomina gli elementi con quel `name`. Solo dentro `_versions` |
 | `"remove"` (stringa) | 15 | | Elimina la proprietà |
 | `replaceSpells`, `addSkills`, `addSpells`, `removeSpells` | 28 | | Solo mostri. Non gestiti dal modulo della sezione 11 |
 
@@ -291,7 +308,15 @@ Struttura ricorsiva. Ogni elemento è una stringa, con eventuali tag, oppure un 
 { "type": "cell", "roll": { "min": 2, "max": 5 } }
 ```
 
-**Riferimenti:** `ref*` va sostituito con la voce puntata. Il sito copia la voce, le assegna `type: "entries"` se manca, elimina `header` e, se il riferimento ha un `name`, usa quello.
+**Riferimenti:** `ref*` va sostituito con una copia della voce puntata, con `type: "entries"` se manca e, se il riferimento ha un `name`, con quel nome. Il resto dipende dal tipo (dereferenziatori in `js/utils-dataloader/dereferencer/`):
+
+| Riferimento | Cosa cambia nella copia |
+|---|---|
+| `refClassFeature`, `refSubclassFeature` | Toglie `header` |
+| `refFeat` | Toglie `prerequisite`, salvo `"preserve": {"prerequisite": true}` |
+| `refOptionalfeature` | Toglie `prerequisite` (stessa eccezione) e `featureType`. Con `"preserve": {"consumes": true}` aggiunge in testa a `entries` il costo, per esempio `{@i Cost: 1 Ki Point}` |
+
+**`{#itemEntry Nome|FONTE}`.** Una stringa che è *interamente* un riferimento `{#tag ...}` vale come `{"type": "refItemEntry", "itemEntry": "Nome|FONTE"}`. Compare solo negli oggetti: 106 volte in `items.json` (per esempio tutti gli *Absorbing Tattoo* di TCE) e 20 in `magicvariants.json`. Va sostituita **con gli elementi** di `entriesTemplate` della voce `itemEntry` (in `items-base.json`), inseriti al suo posto nella lista, dopo aver sostituito `{{item.campo}}` con il campo dell'oggetto che la contiene (`{{item.detail1}}` → `"acid"`). Senza questo passaggio l'oggetto resta senza descrizione.
 
 ---
 
@@ -348,7 +373,11 @@ Non provata in Foundry: verifica la sintassi sulla tua versione del sistema.
 
 ### Variabili nei modelli
 
-`{=bonusWeapon}`, `{=dmgType}` e simili compaiono in `magicvariant.inherits.entries` e in `itemEntry`. Si sostituiscono con il campo omonimo dell'oggetto risultante. Un suffisso dopo `/` applica un modificatore.
+Due sintassi diverse:
+
+- `{=bonusWeapon}`, `{=dmgType}`, `{=baseName}` e simili compaiono in `magicvariant.inherits.entries` (e `{=amount1}` nelle ricette). Si sostituiscono con il campo omonimo dell'oggetto risultante. Un suffisso dopo `/` applica un modificatore.
+- `{{item.detail1}}` compare in `itemEntry.entriesTemplate`: è un percorso nell'oggetto che usa il modello (`Renderer.utils.applyTemplate`). Un valore lista diventa testo come in JavaScript, separato da virgole. Esiste anche la forma con funzione `{{getFullImmRes item.resist}}`, che scrive le resistenze per esteso ("Acid"). Vedi `{#itemEntry}` nella sezione 6.
+- `{{prop_name}}`, `{{range_with_unit}}` e simili, in `items-base.json`, sono variabili delle proprietà delle armi, sostituite dal renderer del sito.
 
 ---
 
@@ -481,6 +510,8 @@ Compatibilità di edizione fra `baseitem` e `magicvariant`:
 
 Gli oggetti con `packContents` si saltano. `itemGroup` raggruppa varianti in `items`, con UID di `item`.
 
+**`itemEntry`** (in `items-base.json`, 14 voci) è un testo condiviso da più oggetti, con `entriesTemplate` e variabili `{{item.*}}`. Gli oggetti lo richiamano con `{#itemEntry ...}` (sezione 6).
+
 ### 8.4 Talenti, opzioni, specie, background
 
 | Tipo | Campi utili |
@@ -493,7 +524,12 @@ Gli oggetti con `packContents` si saltano. `itemGroup` raggruppa varianti in `it
 
 **`speed`:** numero oppure `{"walk": 30, "fly": 50}`.
 
-**`_versions`:** varianti della stessa voce, per esempio le eredità del tiefling. Ognuna contiene `name`, `source`, campi sostitutivi e un `_mod` da applicare alla voce che la contiene.
+**`_versions`:** varianti della stessa voce, per esempio le eredità del tiefling o i colori del dragonborn. Ci sono in `race` (56), `subrace` (14), `feat` (9), `monster` (287) e `legendaryGroup` (21). Due forme (`DataUtil.generic.getVersions`):
+
+- **Semplice:** `name`, `source`, campi sostitutivi e un `_mod`. Si costruisce come un `_copy` della voce che la contiene, con `_preserve: {"*": true}` (salvo un `_preserve` proprio): si parte da una copia della madre senza `_versions`, `hasToken`, `hasFluff`, `hasFluffImages`, si aggiungono i campi della versione e si applica `_mod`.
+- **Modello:** `{"_abstract": {...}, "_implementations": [...]}`. Per ogni implementazione si copia `_abstract`, si sostituiscono le variabili `{{nome}}` con i valori di `_variables` dell'implementazione, poi si aggiungono gli altri campi dell'implementazione. Il risultato si tratta come una versione semplice. Esempio: `Dragonborn ({{color}})` con un'implementazione per colore. Riguarda 4 `race`, 3 `subrace` e 1 `monster`.
+
+I `_mod` delle versioni usano anche `renameArr` (sezione 5). Ogni versione risultante porta `_versionBase_isVersion: true`.
 
 **Struttura delle scelte**, usata per competenze e caratteristiche:
 
@@ -587,8 +623,11 @@ Solo libreria standard, Python 3.9 o superiore.
 | Voci con `_copy` risolte | 1309 su 1309 identiche |
 | Stringhe con tag convertite in testo | 25.529 su 25.530 identiche |
 | Sottoclassi con riferimenti espansi | 367 su 367, nessun riferimento rotto |
+| Oggetti con `{#itemEntry}` espansi | 105 su 105 identici |
+| Privilegi con `refOptionalfeature` o `refFeat` espansi | 19 su 19 identici (a parte `__prop`, campo interno del sito) |
+| Versioni delle razze (`_versions`, anche nella forma con modello) | 66 su 66 identiche |
 
-**Non coperto:** 209 mostri, di cui 186 con `_templates` e 23 con modifiche a incantesimi o abilità. Il modulo solleva `NotImplementedError`; per questi usa Node (sezione 12). Non genera nemmeno le combinazioni di `magicvariant`.
+**Non coperto:** 210 mostri, di cui 189 con `_templates` e 21 con modifiche a incantesimi, abilità o sensi. Il modulo solleva `NotImplementedError`; per questi usa Node (sezione 12). Non genera nemmeno le combinazioni di `magicvariant`, e non sostituisce le variabili `{=...}` delle varianti.
 
 ### 11.1 Caricamento e indice
 
@@ -603,8 +642,11 @@ KEYS = {
     "subclassFeature": ("name", "className", "classSource", "subclassShortName",
                         "subclassSource", "level", "source"),
     "subrace": ("name", "raceName", "raceSource", "source"),
+    "raceFeature": ("name", "raceName", "raceSource", "source"),
     "deity": ("name", "pantheon", "source"),
     "card": ("name", "set", "source"),
+    "itemType": ("abbreviation", "source"),
+    "itemProperty": ("abbreviation", "source"),
 }
 
 def source_of(ent):
@@ -612,7 +654,8 @@ def source_of(ent):
 
 def key_of(prop, ent):
     fields = KEYS.get(prop, ("name", "source"))
-    return tuple(str(source_of(ent) if f == "source" else ent.get(f)).lower() for f in fields)
+    vals = (source_of(ent) if f == "source" else ent.get(f) for f in fields)
+    return tuple("" if v is None else str(v).lower() for v in vals)
 
 class Data:
     """Indice di tutte le voci. kind: 'core', 'fluff' o 'foundry'."""
@@ -635,7 +678,8 @@ class Data:
                 if prop.startswith("_") or not isinstance(ents, list):
                     continue
                 for ent in ents:
-                    if isinstance(ent, dict) and "name" in ent:
+                    # le 5 subrace "base" del PHB e quasi tutte le itemProperty non hanno name
+                    if isinstance(ent, dict) and ("name" in ent or prop in KEYS):
                         self.index[prop].setdefault(key_of(prop, ent), ent)
 
     def get(self, prop, ref):
@@ -644,20 +688,33 @@ class Data:
         return resolve(self, prop, ent) if ent else None
 
     def all(self, prop, **where):
+        """Filtra dopo aver risolto _copy: un campo può venire dalla madre."""
         for ent in list(self.index[prop].values()):
-            if all(ent.get(k) == v for k, v in where.items()):
-                yield resolve(self, prop, ent)
+            out = resolve(self, prop, ent)
+            if all(out.get(k) == v for k, v in where.items()):
+                yield out
 ```
 
 ### 11.2 UID
 
 ```python
+# Fonte di default per tag (Renderer.tag in js/render.js); gli altri tag: PHB
 DEFAULT_SOURCE = defaultdict(lambda: "PHB", {
     "item": "DMG", "disease": "DMG", "reward": "DMG", "object": "DMG", "trap": "DMG",
     "hazard": "DMG", "variantrule": "DMG", "table": "DMG", "card": "DMG", "deck": "DMG",
     "itemEntry": "DMG", "creature": "MM", "legroup": "MM",
     "itemMastery": "XPHB", "facility": "XDMG",
+    "boon": "MTF", "cult": "MTF", "charoption": "MOT", "vehicle": "GoS", "vehupgrade": "GoS",
+    "recipe": "HF", "crochet": "CaBoMP", "psionic": "UATheMysticClass",
 })
+# Parser.PROP_TO_TAG: tipi di dati il cui tag ha un altro nome
+PROP_TO_TAG = {"monster": "creature", "optionalfeature": "optfeature", "tableGroup": "table",
+               "vehicleUpgrade": "vehupgrade", "baseitem": "item", "itemGroup": "item",
+               "magicvariant": "item", "crochetPattern": "crochet"}
+
+def default_source(prop):
+    """prop: tipo di dati (monster) oppure tag (creature)."""
+    return DEFAULT_SOURCE[PROP_TO_TAG.get(prop, prop)]
 
 def parse_uid(prop, uid):
     p = [s.strip() for s in uid.split("|")] + [""] * 8
@@ -673,7 +730,7 @@ def parse_uid(prop, uid):
     if prop == "subclass":
         return {"shortName": p[0], "className": p[1],
                 "classSource": p[2] or "PHB", "source": p[3] or "PHB"}
-    return {"name": p[0], "source": p[1] or DEFAULT_SOURCE[prop]}
+    return {"name": p[0], "source": p[1] or default_source(prop)}
 ```
 
 ### 11.3 Risoluzione di `_copy`
@@ -705,9 +762,13 @@ def resolve(data, prop, ent):
     parent = data.index[prop].get(key_of(prop, meta))
     if parent is None:
         raise KeyError(f"madre non trovata: {prop} {key_of(prop, meta)}")
-    base = resolve(data, prop, parent)
+    return merge_copy(prop, resolve(data, prop, parent), ent)
+
+def merge_copy(prop, base, ent):
+    """Applica la figlia ent (con _copy) alla madre base, già risolta."""
+    meta = ent["_copy"]
     out = copy.deepcopy(ent)
-    keep = meta.get("_preserve", {})
+    keep = meta.get("_preserve") or {}
     reserved = RESERVED | RESERVED_BY_PROP.get(prop, set())
     for k, v in base.items():
         if k in out:
@@ -776,6 +837,12 @@ def apply_mod(ent, target, mod):
         if "names" not in mod:
             for item in items:
                 cur.remove(item)
+    elif mode == "renameArr":
+        for r in as_list(mod["renames"]):
+            x = next((x for x in cur or [] if isinstance(x, dict) and x.get("name") == r["rename"]), None)
+            if x is None:
+                raise ValueError(f"elemento da rinominare assente: {r['rename']}")
+            x["name"] = r["with"]
     elif mode == "replaceTxt":
         if cur is not None:
             set_path(ent, path, replace_txt(cur, mod))
@@ -849,25 +916,112 @@ def replace_txt(arr, mod):
 
 ```python
 REFS = {"refFeat": "feat", "refClassFeature": "classFeature", "refSubclassFeature": "subclassFeature",
-        "refOptionalfeature": "optionalfeature"}
+        "refOptionalfeature": "optionalfeature", "refItemEntry": "itemEntry"}
+TEMPLATE_VAR = re.compile(r"\{\{([^}]+)\}\}")
 
-def expand(data, node):
-    """Sostituisce ricorsivamente i ref* con la voce puntata."""
+def ref_node(s):
+    """'{#itemEntry Nome|FONTE}' -> {'type': 'refItemEntry', 'itemEntry': 'Nome|FONTE'}"""
+    if isinstance(s, str) and s.startswith("{#") and s.endswith("}"):
+        tag, _, ref = s[2:-1].partition(" ")
+        return {"type": "ref" + tag[:1].upper() + tag[1:], tag: ref}
+    return None
+
+def cost_entry(opt):
+    """Renderer.optionalfeature.getCostEntry: '{@i Cost: 1 Ki Point}'"""
+    c = opt.get("consumes") or {}
+    if not c.get("name"):
+        return None
+    words = c["name"].split()
+    top = c.get("amountMax", c.get("amount"))
+    if top is not None and top != 1:
+        words[-1] += "s"                          # il sito usa toPlural(), qui basta "s"
+    unit = " ".join(words)
+    if c.get("amountMin") is not None and c.get("amountMax") is not None:
+        return f"{{@i Cost: {c['amountMin']}\u2013{c['amountMax']} {unit}}}"
+    return f"{{@i Cost: {c.get('amount', 1)} {unit}}}"
+
+def js_str(v):
+    """Come String(v) in JavaScript: ["acid", "cold"] -> "acid,cold"."""
+    if v is None:
+        return "undefined"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, list):
+        return ",".join("" if x is None else js_str(x) for x in v)
+    if isinstance(v, dict):
+        return "[object Object]"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+def full_imm_res(v):
+    """Parser.getFullImmRes, per liste di stringhe: ["acid", "cold"] -> "Acid, Cold".
+    Maiuscole come nello stile 2024, il default del sito."""
+    if not all(isinstance(x, str) for x in v or []):
+        raise NotImplementedError("getFullImmRes con condizioni o note: usa Node")
+    return ", ".join(x.title() for x in v or [])
+
+def item_template(node, owner):
+    """{{item.detail1}} e {{getFullImmRes item.resist}} -> valori dell'oggetto che usa il modello
+    (Renderer.utils.applyTemplate)"""
+    def value(m):
+        args = m.group(1).split()
+        root, *path = args[-1].split(".")
+        v = owner if root == "item" else None
+        for k in path:
+            v = v.get(k) if isinstance(v, dict) else None
+        if len(args) == 2:
+            if args[0] != "getFullImmRes":
+                raise NotImplementedError(f"funzione di modello {args[0]}")
+            return full_imm_res(v)
+        return js_str(v)
+    if isinstance(node, str):
+        return TEMPLATE_VAR.sub(value, node)
     if isinstance(node, list):
-        return [expand(data, x) for x in node]
-    if not isinstance(node, dict):
-        return node
-    prop = REFS.get(node.get("type"))
-    if prop:
-        ent = data.get(prop, parse_uid(prop, node[prop]))
-        if ent is None:
-            raise KeyError(f"riferimento rotto: {node[prop]}")
-        ent.setdefault("type", "entries")
+        return [item_template(x, owner) for x in node]
+    if isinstance(node, dict):
+        return {k: item_template(v, owner) for k, v in node.items()}
+    return node
+
+def deref(data, node, owner):
+    """Un riferimento -> lista di voci da mettere al suo posto."""
+    prop = REFS[node["type"]]
+    ent = data.get(prop, parse_uid(prop, node[prop]))
+    if ent is None:
+        raise KeyError(f"riferimento rotto: {node[prop]}")
+    if prop == "itemEntry":
+        return item_template(ent["entriesTemplate"], owner)
+    ent.setdefault("type", "entries")
+    keep = node.get("preserve") or {}
+    if prop in ("classFeature", "subclassFeature"):
         ent.pop("header", None)
-        if node.get("name"):
-            ent["name"] = node["name"]
-        return expand(data, ent)
-    return {k: expand(data, v) for k, v in node.items()}
+    else:                                       # feat, optionalfeature
+        if not keep.get("prerequisite"):
+            ent.pop("prerequisite", None)
+        if prop == "optionalfeature":
+            ent.pop("featureType", None)
+            cost = cost_entry(ent) if keep.get("consumes") else None
+            if cost and ent.get("entries"):
+                ent["entries"].insert(0, cost)
+    if node.get("name"):
+        ent["name"] = node["name"]
+    return [ent]
+
+def expand(data, node, owner=None):
+    """Sostituisce ricorsivamente i ref* e le stringhe {#...} con il contenuto puntato.
+    owner: la voce che contiene il testo, serve per i modelli {{item.*}} di itemEntry."""
+    if isinstance(node, list):
+        out = []
+        for x in node:
+            ref = ref_node(x) or (x if isinstance(x, dict) and x.get("type") in REFS else None)
+            if ref:
+                out.extend(expand(data, deref(data, ref, owner), owner))
+            else:
+                out.append(expand(data, x, owner))
+        return out
+    if isinstance(node, dict):
+        return {k: expand(data, v, owner) for k, v in node.items()}
+    return node
 
 def subclass_levels(data, sc):
     """Privilegi di una sottoclasse: {livello: [voci espanse]}."""
@@ -876,6 +1030,32 @@ def subclass_levels(data, sc):
         ref = parse_uid("subclassFeature", uid)
         out[ref["level"]].append(expand(data, data.get("subclassFeature", ref)))
     return dict(out)
+
+def versions(data, prop, ent):
+    """Le _versions di una voce già risolta (DataUtil.generic.getVersions)."""
+    out = []
+    for ver in ent.get("_versions", []):
+        if "_abstract" in ver and ver.get("_implementations"):
+            vers = []
+            for impl in ver["_implementations"]:
+                impl = copy.deepcopy(impl)
+                vals = impl.pop("_variables", {})
+                text = json.dumps(ver["_abstract"])
+                text = re.sub(r"\{\{([^}]+)\}\}",
+                              lambda m: json.dumps(str(vals[m.group(1)]))[1:-1], text)
+                vers.append({**json.loads(text), **impl})
+        else:
+            vers = [copy.deepcopy(ver)]
+        for v in vers:
+            base = copy.deepcopy(ent)
+            for k in ("_versions", "hasToken", "hasFluff", "hasFluffImages"):
+                base.pop(k, None)
+            v["_copy"] = {"_mod": v.pop("_mod", None), "_preserve": v.pop("_preserve", {"*": True})}
+            if v.pop("_templates", None):
+                raise NotImplementedError(f"_templates in una versione di {ent['name']}")
+            out.append(merge_copy(prop, base, v))
+            out[-1]["_versionBase_isVersion"] = True
+    return out
 ```
 
 ### 11.5 Tag verso testo
@@ -977,6 +1157,14 @@ if __name__ == "__main__":
     for level, feats in subclass_levels(core, sc).items():
         print(level, [f["name"] for f in feats])
 
+    # Un oggetto con {#itemEntry}: la descrizione arriva dal modello condiviso
+    tattoo = core.get("item", {"name": "Acid Absorbing Tattoo", "source": "TCE"})
+    print(expand(core, tattoo["entries"], tattoo)[0])
+
+    # Le versioni del dragonborn 2024, una per colore
+    dragonborn = core.get("race", {"name": "Dragonborn", "source": "XPHB"})
+    print([v["name"] for v in versions(core, "race", dragonborn)])
+
     # Voci riutilizzabili pubblicamente
     print(sum(1 for s in core.all("spell") if s.get("srd52")))
 ```
@@ -1030,3 +1218,5 @@ Funzioni utili:
 10. **Encoding.** Apri sempre in UTF-8 esplicito. Ci sono trattini, virgolette tipografiche e accenti.
 11. **`null` è significativo.** In una voce con `_copy` vuol dire "togli questo campo".
 12. **`data/changelog.json`** è una lista, non un oggetto.
+13. **`{#itemEntry ...}` non è un tag `{@...}`.** È un riferimento che vale un'intera stringa: se lo tratti come testo, 105 oggetti restano senza descrizione.
+14. **Voci senza `name`.** Alcune `subrace` e quasi tutte le `itemProperty` non ce l'hanno: un indice costruito solo sui nomi le perde.
