@@ -156,6 +156,14 @@ function mapEffectRef (ref, effectIds) {
 }
 
 function convertActivity (ctx, doc, act, {_id, effectIds}) {
+	// A "cast" whose spell is not in this module would point at nothing: keep it as a utility
+	// activity named after the spell, so the charges can still be spent from the sheet
+	const spellRef = act.type === "cast" && typeof act.spell?.uuid === "string" ? /^@spell\[([^\]]+)\]$/.exec(act.spell.uuid) : null;
+	if (spellRef && !ctx.resolveLink("spell", spellRef[1])) {
+		const {spell: _, ...rest} = act;
+		act = {...rest, type: "utility", name: act.name || `Cast ${Renderer.stripTags(`{@spell ${spellRef[1]}}`).toTitleCase()}`};
+	}
+
 	const out = resolveRefs(ctx, structuredClone(act), doc);
 	delete out.foundryId;
 	out._id = _id;

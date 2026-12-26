@@ -6,6 +6,7 @@ import {UtilsFoundryItem} from "../../../js/foundry/foundry-utils.js";
 import {applyFoundryData} from "../foundry-data.mjs";
 import {activity, activitiesObject, damagePart, effect, itemUses, DAMAGE_TYPE_CODES, EFFECT_MODE} from "./common.mjs";
 import {slugify} from "../ids.mjs";
+import {chargeActivities} from "./charges.mjs";
 
 const RARITY = {
 	"common": "common",
@@ -78,7 +79,10 @@ function attunement (item) {
 }
 
 export function convertItem (ctx, {id, ent: item, folder = null}) {
-	const type = UtilsFoundryItem.getFoundryItemType(item);
+	// Items tagged as consumable (miscTags "CNS") are single use even when wondrous, e.g. Spellwrought Tattoos
+	const type = item.miscTags?.includes("CNS") && !item.charges && !item.dmg1
+		? "consumable"
+		: UtilsFoundryItem.getFoundryItemType(item);
 	const code = abbr(item.type);
 	const rarity = RARITY[item.rarity] ?? "";
 	const attune = attunement(item);
@@ -164,10 +168,15 @@ export function convertItem (ctx, {id, ent: item, folder = null}) {
 
 		case "consumable": {
 			sys.type = {value: item.poison ? "poison" : (CONSUMABLE_TYPES[code] ?? "trinket"), subtype: ""};
-			if (!item.charges) sys.uses = {max: "1", spent: 0, recovery: [], autoDestroy: true};
-			sys.activities = activitiesObject([activity(id, "utility", "utility", {
-				consumption: {targets: [{type: "itemUses", value: "1", target: "", scaling: {mode: "", formula: ""}}], scaling: {allowed: false, max: ""}, spellSlot: false},
-			})]);
+			// Single use: the item is destroyed when its use is spent (potions, scrolls, Spellwrought Tattoos...)
+			if (!item.charges) {
+				sys.uses = {max: "1", spent: 0, recovery: [], autoDestroy: true};
+				sys.activities = activitiesObject([activity(id, "utility", "utility", {
+					name: "Use",
+					activation: {type: "action", value: 1, condition: "", override: true},
+					consumption: {targets: [{type: "itemUses", value: "1", target: "", scaling: {mode: "", formula: ""}}], scaling: {allowed: false, max: ""}, spellSlot: false},
+				})]);
+			}
 			break;
 		}
 
@@ -186,8 +195,15 @@ export function convertItem (ctx, {id, ent: item, folder = null}) {
 
 	if (item.focus) sys.properties.push("foc");
 
+	// Activities that spend the charges, next to any the item already has (e.g. the weapon attack).
+	// Not when the site's Foundry data already has hand-made activities for the item.
+	const foundryExtra = ctx.foundry.get("item", item);
+	if (item.charges && !foundryExtra?.activities?.length) {
+		sys.activities = {...sys.activities, ...activitiesObject(chargeActivities(ctx, item, id))};
+	}
+
 	doc.effects = bonusEffects(item, id, !!ARMOR_TYPES[code]);
-	applyFoundryData(ctx, doc, ctx.foundry.get("item", item));
+	applyFoundryData(ctx, doc, foundryExtra);
 
 	return doc;
 }

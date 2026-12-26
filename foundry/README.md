@@ -61,6 +61,8 @@ Conversioni principali:
 - **Sottoclassi.** Un `ItemGrant` per livello con i privilegi, più `Trait` per competenze, resistenze e immunità. Il testo introduttivo diventa la descrizione della sottoclasse.
 - **Classi.** Punti ferita, sottoclasse, aumenti di caratteristica, tiri salvezza e competenze iniziali, tabella di classe nella descrizione.
 - **Oggetti.** Bonus magico delle armi, bonus a incantesimi, CA, tiri salvezza e resistenze come Active Effect trasferiti. Cariche e ricarica.
+- **Cariche.** Ogni uso delle cariche descritto nel testo diventa un'attività che le scala, con il tipo di azione giusto (azione, azione bonus, reazione, 1 minuto). "Spendi fino a 3 cariche per 1d8 danni ciascuna" diventa un'attività con scaling; "spendi 1 carica per lanciare X" diventa un'attività *Cast*, collegata all'incantesimo se è nello stesso modulo, altrimenti un'attività *Cast X* che scala le cariche e rimanda al testo. Se il testo non descrive usi riconoscibili, c'è un'attività generica *Use Charges*. Gli oggetti con attività scritte a mano in `foundry*.json` usano solo quelle.
+- **Oggetti monouso.** Gli oggetti marcati come consumabili (per esempio gli Spellwrought Tattoo) sono di tipo consumabile con un solo uso e si eliminano da soli quando lo usi.
 - **Creature.** Caratteristiche, CA, PF, sensi, tratti, competenze. Ogni tratto o azione è un oggetto incorporato; attacchi e tiri salvezza diventano attività.
 - **Dati `foundry*.json`.** Attività, effetti, advancement e `system` scritti a mano per dnd5e sostituiscono quelli dedotti. Esempio: *Summon Shadowspawn* evoca direttamente le tre Shadow Spirit del compendio.
 
@@ -96,6 +98,8 @@ L'elenco completo è nel report. Per avere tutto il manuale: `--keep-reprints` (
 - Le attività dedotte coprono i casi comuni. Effetti complessi (per esempio condizioni applicate da un incantesimo) ci sono solo se presenti in `foundry*.json`.
 - Le consumazioni che puntano a un altro oggetto della scheda (per esempio Bardic Inspiration del Rhythm-Maker's Drum) vengono rimosse: finiscono negli avvisi del report.
 - Niente immagini: le illustrazioni e i token di 5etools non sono in questa repo. Foundry usa le icone di default per tipo.
+- Gli incantesimi lanciati da un oggetto ma presenti in altri manuali non sono collegati: l'attività *Cast X* scala le cariche, ma l'incantesimo va trascinato o tirato a mano.
+- I nomi delle attività sulle cariche sono ricavati dal testo inglese e a volte sono approssimativi (per esempio "Replace One of Your Prepared…").
 - Gli incantesimi a disposizione delle sottoclassi (domain spells, oath spells) restano nel testo: non sono collegati, perché gli incantesimi stanno in altri manuali.
 
 ## Licenza
@@ -113,6 +117,6 @@ Il codice è MIT, come il resto della repo. **Il testo generato appartiene a Wiz
 | `lib/context.mjs` | Compendi, cartelle, registro dei link |
 | `lib/html.mjs` | `entries` e tag verso HTML |
 | `lib/foundry-data.mjs` | Lettura e applicazione dei `foundry*.json` |
-| `lib/convert/*.mjs` | Un convertitore per tipo |
+| `lib/convert/*.mjs` | Un convertitore per tipo (`charges.mjs`: attività sulle cariche degli oggetti) |
 
 Per la struttura dei dati di partenza: [`docs/architettura-dati.md`](../docs/architettura-dati.md).
