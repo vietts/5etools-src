@@ -10,7 +10,7 @@
  * Every activity consumes the item's uses (`itemUses`). If the text has none of these forms,
  * a generic "Use Charges" activity is created.
  */
-import {activity, damagePart, findDamage} from "./common.mjs";
+import {activity, chargesMax, damagePart, findDamage} from "./common.mjs";
 
 const NUMBERS = {a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6};
 
@@ -150,7 +150,7 @@ export function chargeActivities (ctx, item, docId) {
 		out.push(activity(docId, "charge-generic", "utility", {
 			name: "Use Charges",
 			activation: {type: "special", value: null, condition: "", override: true},
-			consumption: consumption(1, item.charges),
+			consumption: consumption(1, chargesMax(item)),
 		}));
 	}
 	return out;

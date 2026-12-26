@@ -25,8 +25,22 @@ export const ABILITIES = ["str", "dex", "con", "int", "wis", "cha"];
 export const SIZES = {T: "tiny", S: "sm", M: "med", L: "lg", H: "huge", G: "grg"};
 
 /** "1d6 + 3" -> {number: 1, denomination: 6, bonus: "3"}; otherwise a custom formula. */
+/**
+ * A 5etools formula in a form Foundry can roll: no spaces, "÷" and "×" as operators,
+ * "PB" (proficiency bonus, in the stat blocks of summoned creatures) as @prof.
+ */
+export function cleanFormula (formula) {
+	return String(formula ?? "")
+		.replace(/\s+/g, "")
+		.replace(/÷/g, "/")
+		.replace(/×/g, "*")
+		.replace(/\bPB\b/g, "@prof");
+}
+
+const ROLLABLE = /^[\d+\-*/()d@a-z._]+$/i;
+
 export function damagePart (formula, types = [], {scaling = null} = {}) {
-	const clean = String(formula).replace(/\s+/g, "");
+	const clean = cleanFormula(formula);
 	const m = /^(\d+)d(\d+)(?:([+-])(\d+))?$/i.exec(clean);
 	const part = {
 		number: null,
@@ -105,13 +119,19 @@ export function itemUses (ent) {
 	const period = RECHARGE_PERIOD[ent.recharge];
 	const recovery = [];
 	if (period) {
-		const amount = ent.rechargeAmount != null ? Renderer.stripTags(String(ent.rechargeAmount)) : null;
-		recovery.push(amount && amount !== String(ent.charges)
-			? {period, type: "formula", formula: amount.replace(/\s+/g, "")}
+		// rechargeAmount is a number or a roll; anything else (e.g. "remove") is not a formula: recover all
+		const amount = ent.rechargeAmount != null ? cleanFormula(Renderer.stripTags(String(ent.rechargeAmount))) : null;
+		recovery.push(amount && amount !== String(ent.charges) && ROLLABLE.test(amount)
+			? {period, type: "formula", formula: amount}
 			: {period, type: "recoverAll"});
 	}
 	// Sometimes the maximum is a roll ("{@dice 1d6 + 1}"): dnd5e takes a formula
-	return {max: Renderer.stripTags(String(ent.charges)).replace(/\s+/g, ""), spent: 0, recovery};
+	return {max: chargesMax(ent), spent: 0, recovery};
+}
+
+/** Maximum charges as a formula: sometimes it is a roll ("{@dice 1d6 + 1}"). */
+export function chargesMax (ent) {
+	return cleanFormula(Renderer.stripTags(String(ent.charges)));
 }
 
 /** Active Effect for items and features. */

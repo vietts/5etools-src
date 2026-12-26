@@ -86,7 +86,7 @@ export function convertItem (ctx, {id, ent: item, folder = null}) {
 	const code = abbr(item.type);
 	const rarity = RARITY[item.rarity] ?? "";
 	const attune = attunement(item);
-	const isMagic = !!rarity || !!item.bonusWeapon || !!item.bonusAc || !!item.bonusSpellAttack;
+	const isMagic = !!rarity || ["unknown (magic)", "varies"].includes(item.rarity) || !!item.bonusWeapon || !!item.bonusAc || !!item.bonusSpellAttack;
 
 	const header = attune.value === "required"
 		? `<p><em>Requires attunement${attune.text ? ` ${ctx.html.text(attune.text)}` : ""}</em></p>`
@@ -203,6 +203,8 @@ export function convertItem (ctx, {id, ent: item, folder = null}) {
 	}
 
 	doc.effects = bonusEffects(item, id, !!ARMOR_TYPES[code]);
+	// A consumable gives its benefit when used, not while it sits in the inventory
+	if (doc.type === "consumable") doc.effects.forEach(eff => { eff.transfer = false; });
 	applyFoundryData(ctx, doc, foundryExtra);
 
 	return doc;

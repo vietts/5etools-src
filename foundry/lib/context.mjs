@@ -25,6 +25,23 @@ const PROP_PAGE = {
 const SYSTEM_VERSION = "5.1.0";
 const CORE_VERSION = "13.345";
 
+/**
+ * Summoned creature: whether a spell or class summons it, and whether its attacks or its
+ * saving throw effects add the spell level to the damage ("+ summonSpellLevel").
+ */
+function summonInfoOf (m) {
+	const info = {summoned: !!(m.summonedBySpell || m.summonedByClass), attackLevel: false, saveLevel: false};
+	for (const block of ["trait", "action", "bonus", "reaction"]) {
+		for (const it of m[block] || []) {
+			const txt = JSON.stringify(it.entries || []);
+			if (!txt.includes("summonSpellLevel")) continue;
+			if (/\{@atkr? /.test(txt)) info.attackLevel = true;
+			else info.saveLevel = true;
+		}
+	}
+	return info;
+}
+
 export class BuildContext {
 	/**
 	 * @param {object} opts
@@ -41,6 +58,8 @@ export class BuildContext {
 		this.packs = new Map();
 		// The link registry is shared: a book can link to the documents of the others in the same module
 		this.links = shared?.links ?? new Map();
+		// Creature UUID -> how it scales when summoned (see foundry-data.mjs, summonActivity)
+		this.summonInfo = shared?.summonInfo ?? new Map();
 		this.warnings = [];
 		this.skipped = [];
 		this.foundry = shared?.foundry ?? new FoundryData();
@@ -155,6 +174,7 @@ export class BuildContext {
 	/** Records that a 5etools entry has become the document `uuid`. */
 	register (prop, ent, uuid) {
 		for (const key of this._entityKeys(prop, ent)) this.links.set(key, uuid);
+		if (prop === "monster") this.summonInfo.set(uuid, summonInfoOf(ent));
 	}
 
 	_entityKeys (prop, ent) {

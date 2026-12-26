@@ -2,7 +2,7 @@
 
 Script che crea un modulo Foundry VTT, per il sistema **dnd5e**, con i compendi di un manuale. Legge i JSON di `data/` attraverso il codice JavaScript del sito: `_copy`, riferimenti `ref*` e varianti magiche vengono risolti come sul sito.
 
-Il primo obiettivo è **Tasha's Cauldron of Everything** (`TCE`), ma funziona con qualsiasi codice fonte.
+Funziona con qualsiasi codice fonte, un manuale alla volta oppure con più manuali in un **unico modulo** (`--bundle`).
 
 ## Uso
 
@@ -27,24 +27,51 @@ Per Xanathar con i suoi oggetti magici, anche se ristampati nella DMG 2024, e la
 node foundry/build.mjs --source XGE --keep-reprints-of item --book-section "Awarding Magic Items"
 ```
 
+### Un unico modulo con più libri
+
+```bash
+node foundry/build.mjs --bundle foundry/bundle.json
+```
+
+[`bundle.json`](bundle.json) elenca i libri, con le opzioni di ciascuno:
+
+```json
+{
+	"moduleId": "5etools-library",
+	"title": "5etools Library",
+	"edition": "2024",
+	"books": [
+		{"source": "TCE"},
+		{"source": "XGE", "keepReprintsOf": ["item"], "bookSections": ["Awarding Magic Items"]}
+	]
+}
+```
+
+Il risultato è il modulo `5etools-library`: ogni libro ha i suoi compendi (`tce-spells`, `xge-items`...), raggruppati nella barra laterale sotto *5etools Library → Books / Adventures → nome del libro*. Rispetto ai moduli separati, i link tra libri diversi funzionano: un `{@spell}` di Xanathar citato in un'avventura diventa un link al compendio di Xanathar. Il report è uno solo, `5etools-library-report.md`, con esclusioni e avvisi divisi per libro.
+
+Per aggiungere un libro basta una riga in `books`.
+
 ### Opzioni
 
 | Opzione | Default | Effetto |
 |---|---|---|
 | `--source <codice>` | `TCE` | Fonte da convertire. I codici sono in `js/parser.js` |
+| `--bundle <file.json>` | — | Un unico modulo con tutti i libri del file. Le opzioni per libro stanno nel file |
 | `--edition 2024\|2014` | `2024` | Versione delle classi a cui agganciare le sottoclassi |
 | `--keep-reprints` | no | Tiene anche le voci ristampate in un altro manuale |
 | `--keep-reprints-of <tipi>` | — | Come sopra, ma solo per i tipi indicati, separati da virgola (`item`, `spell`, `feat`, `subclass`, `optionalfeature`...) |
 | `--book-section <nome>` | — | Aggiunge al compendio Rules una sezione del libro, cercata per nome. Ripetibile |
-| `--module-id <id>` | `5etools-<fonte>` | Id del modulo Foundry |
+| `--module-id <id>` | `5etools-<fonte>` | Id del modulo Foundry (con `--bundle`, quello del file) |
 | `--out <cartella>` | `foundry/dist` | Cartella di output |
 | `--no-pack` | no | Scrive solo i sorgenti JSON, senza compilare i LevelDB |
 
 ## Installazione in Foundry
 
-1. Copia `foundry/dist/5etools-tce/` in `Data/modules/` di Foundry.
+1. Copia la cartella del modulo (`foundry/dist/5etools-library/`, o `foundry/dist/5etools-tce/` per un libro solo) in `Data/modules/` di Foundry. Il percorso di `Data` è nella schermata iniziale di Foundry, *Configuration → User Data Path*.
 2. Riavvia Foundry, attiva il modulo nel mondo (sistema dnd5e).
-3. I compendi compaiono nella cartella "Tasha's Cauldron of Everything".
+3. I compendi compaiono nella scheda *Compendium Packs*, nella cartella del modulo.
+
+Se usi il modulo unico, disattiva e togli i moduli dei singoli libri: avresti gli stessi contenuti due volte.
 
 Requisiti dichiarati nel `module.json`: Foundry 13, dnd5e 5.0 o successivo.
 
@@ -73,6 +100,8 @@ Conversioni principali:
 - **Varianti generiche.** Le varianti che il sito espande su ogni arma o armatura (per esempio *Adamantine Weapon*, *Moon-Touched Sword*) finiscono in una sottocartella per variante. Restano fuori quelle su armi moderne o futuristiche e su oggetti base di manuali diversi da PHB, XPHB, DMG e XDMG.
 - **Oggetti monouso.** Gli oggetti marcati come consumabili (per esempio gli Spellwrought Tattoo) sono di tipo consumabile con un solo uso e si eliminano da soli quando lo usi.
 - **Creature.** Caratteristiche, CA, PF, sensi, tratti, competenze. Ogni tratto o azione è un oggetto incorporato; attacchi e tiri salvezza diventano attività.
+- **Creature evocate.** Le attività di evocazione usano attacco, CD e bonus di competenza di chi evoca; se lo stat block somma il livello dell'incantesimo ai danni ("+ summonSpellLevel"), l'attività lo aggiunge come bonus (`@item.level`). Le evocazioni di creature che non sono nel modulo diventano attività generiche (negli avvisi).
+- **Formule.** `PB` diventa `@prof`, `÷` e `×` diventano operatori: le formule dei dati 5etools si possono tirare in Foundry.
 - **Creature.** I PNG con solo nome e tipo, senza statistiche (per esempio i personaggi minori delle avventure), vengono esclusi: finiscono nel report.
 - **Dati `foundry*.json`.** Attività, effetti, advancement e `system` scritti a mano per dnd5e sostituiscono quelli dedotti. Esempio: *Summon Shadowspawn* evoca direttamente le tre Shadow Spirit del compendio.
 
@@ -121,9 +150,10 @@ Il codice è MIT, come il resto della repo. **Il testo generato appartiene a Wiz
 | File | Ruolo |
 |---|---|
 | `build.mjs` | Riga di comando e report |
+| `bundle.json` | Libri del modulo unico |
 | `lib/env.mjs` | Carica il codice del sito in Node |
 | `lib/select.mjs` | Regole di selezione |
-| `lib/build.mjs` | Pianificazione (id e link), conversione, scrittura, compilazione |
+| `lib/build.mjs` | Pianificazione (id e link), conversione, scrittura, compilazione; `build` per un libro, `buildBundle` per più libri |
 | `lib/context.mjs` | Compendi, cartelle, registro dei link |
 | `lib/html.mjs` | `entries` e tag verso HTML |
 | `lib/foundry-data.mjs` | Lettura e applicazione dei `foundry*.json` |

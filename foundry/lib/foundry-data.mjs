@@ -74,13 +74,16 @@ export class FoundryData {
 		}
 	}
 
-	/** Additions for an entry. Subclasses adapted to the 2024 classes fall back to the 2014 version. */
+	/**
+	 * Additions for an entry. Subclasses adapted to the 2024 classes, and their features,
+	 * fall back to the data written for the 2014 class.
+	 */
 	get (prop, ent) {
 		const byKey = this._index[prop];
 		if (!byKey) return null;
 		const hit = byKey[keyOf(prop, ent)];
 		if (hit) return hit;
-		if (prop !== "subclass") return null;
+		if (!["subclass", "subclassFeature", "classFeature"].includes(prop)) return null;
 		const want = keyOf(prop, ent, {skip: ["classSource"]});
 		return Object.values(byKey).find(it => keyOf(prop, it, {skip: ["classSource"]}) === want) || null;
 	}
@@ -108,11 +111,18 @@ export function applyFoundryData (ctx, doc, extra, {isActor = false} = {}) {
 		const activityEffectIds = new Set();
 		(extra.activities || []).forEach(act => collectEffectRefs(act.effects, activityEffectIds));
 
-		doc.effects = extra.effects.map((eff, i) => {
+		const handMade = extra.effects.map((eff, i) => {
 			const _id = makeId(doc._id, "effect", eff.foundryId || i);
 			if (eff.foundryId) effectIds[eff.foundryId] = _id;
 			return convertEffect(ctx, doc, eff, {_id, isActivityEffect: activityEffectIds.has(eff.foundryId)});
 		});
+		// The effects built from the entry's fields (spell bonus, resistances...) stay, minus the
+		// changes that the hand-made effects already make
+		const handMadeKeys = new Set(handMade.flatMap(eff => eff.changes.map(ch => ch.key)));
+		const generated = (doc.effects || [])
+			.map(eff => ({...eff, changes: eff.changes.filter(ch => !handMadeKeys.has(ch.key))}))
+			.filter(eff => eff.changes.length);
+		doc.effects = [...generated, ...handMade];
 	}
 
 	if (extra.activities?.length && !isActor) {
@@ -164,9 +174,10 @@ function convertActivity (ctx, doc, act, {_id, effectIds}) {
 		act = {...rest, type: "utility", name: act.name || `Cast ${Renderer.stripTags(`{@spell ${spellRef[1]}}`).toTitleCase()}`};
 	}
 
-	const out = resolveRefs(ctx, structuredClone(act), doc);
+	let out = resolveRefs(ctx, structuredClone(act), doc);
 	delete out.foundryId;
 	out._id = _id;
+	if (out.type === "summon") out = summonActivity(ctx, doc, out);
 	// In the site's data the description is a note with 5etools tags; dnd5e wants {chatFlavor}
 	const note = out.descriptionEntries ?? out.description;
 	delete out.descriptionEntries;
@@ -184,6 +195,31 @@ function convertActivity (ctx, doc, act, {_id, effectIds}) {
 			}
 			return true;
 		});
+	}
+	return out;
+}
+
+/**
+ * Summon activity: profiles whose creature is not in the module are dropped (with none left
+ * the activity becomes a utility one). Creatures summoned by a spell use the caster's attack,
+ * save DC and proficiency, and add the spell level to their damage when their stat block
+ * says "+ summonSpellLevel".
+ */
+function summonActivity (ctx, doc, act) {
+	const profiles = (act.profiles || []).filter(p => p.uuid);
+	if (!profiles.length) {
+		ctx.warn(`${doc.name}: summon activity without creatures in the module, kept as a utility activity`);
+		const {profiles: _p, bonuses: _b, match: _m, creatureSizes: _s, creatureTypes: _t, summon: _su, ...rest} = act;
+		return {...rest, type: "utility", name: act.name || "Summon"};
+	}
+	const infos = profiles.map(p => ctx.summonInfo?.get(p.uuid)).filter(Boolean);
+	const out = {...act, profiles};
+	if (infos.some(it => it.summoned)) out.match = {attacks: true, proficiency: true, saves: true, ...out.match};
+	const level = doc.type === "spell" ? "@item.level" : null;
+	if (level) {
+		out.bonuses = {...out.bonuses};
+		if (infos.some(it => it.attackLevel)) out.bonuses.attackDamage ||= level;
+		if (infos.some(it => it.saveLevel)) out.bonuses.saveDamage ||= level;
 	}
 	return out;
 }

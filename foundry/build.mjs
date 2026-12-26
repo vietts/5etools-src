@@ -81,9 +81,16 @@ const toSource = code => {
 	if (!Parser.SOURCE_JSON_TO_FULL[source]) fail(`Fonte sconosciuta: "${code}"`);
 	return source;
 };
+// Types for --keep-reprints-of, also accepted in the plural ("items")
+const TYPES = ["class", "subclass", "classfeature", "optionalfeature", "spell", "item", "feat", "race", "monster", "variantrule", "hazard", "object"];
 const typeList = list => (Array.isArray(list) ? list : String(list || "").split(","))
-	.map(it => it.trim().toLowerCase().replace(/s$/, ""))
-	.filter(Boolean);
+	.map(it => it.trim().toLowerCase())
+	.filter(Boolean)
+	.map(it => {
+		const type = [it, it.replace(/s$/, ""), it.replace(/es$/, "")].find(t => TYPES.includes(t));
+		if (!TYPES.includes(type)) fail(`Tipo sconosciuto in --keep-reprints-of: "${it}". Tipi: ${TYPES.join(", ")}`);
+		return type;
+	});
 
 const t0 = Date.now();
 let result;

@@ -76,7 +76,7 @@ export async function build (opts) {
  * @param {boolean} opts.pack
  */
 export async function buildBundle (opts) {
-	const shared = {links: new Map(), foundry: new FoundryData()};
+	const shared = {links: new Map(), summonInfo: new Map(), foundry: new FoundryData()};
 	const ctxs = [];
 	const converts = [];
 	for (const book of opts.books) {

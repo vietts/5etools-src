@@ -6,7 +6,7 @@
  */
 import {makeId} from "../ids.mjs";
 import {applyFoundryData} from "../foundry-data.mjs";
-import {ABILITIES, SIZES, activity, activitiesObject, damagePart, findDamage} from "./common.mjs";
+import {ABILITIES, activitiesObject, activity, cleanFormula, damagePart, findDamage, SIZES} from "./common.mjs";
 import {tokenize} from "../html.mjs";
 
 const SKILLS = {
@@ -128,6 +128,14 @@ function textOf (entries) {
 	return JSON.stringify(entries || []);
 }
 
+/**
+ * "+ summonSpellLevel" in the stat blocks of summoned creatures: the summon activity adds it
+ * as a damage bonus (see foundry-data.mjs), so it is taken out of the creature's formula.
+ */
+function stripSummonLevel (formula) {
+	return formula.replace(/\+\s*summonSpellLevel/g, "");
+}
+
 function attackActivity (itemId, entries) {
 	const first = (entries || []).find(it => typeof it === "string") || "";
 	const tokens = tokenize(first);
@@ -138,7 +146,7 @@ function attackActivity (itemId, entries) {
 	// {@atk mw}, {@atk rw}, {@atk mw,rw}, {@atkr m}...: ranged only if there is no "m"
 	const kinds = atk.body.toLowerCase();
 	const isRanged = kinds.includes("r") && !kinds.includes("m");
-	const parts = findDamage([first]).map(d => damagePart(d.formula.replace(/\+\s*summonSpellLevel/g, ""), [d.type]));
+	const parts = findDamage([first]).map(d => damagePart(stripSummonLevel(d.formula), [d.type]));
 
 	return activity(itemId, "attack", "attack", {
 		activation: {type: "", value: null, condition: "", override: false},
@@ -159,7 +167,7 @@ function saveActivity (itemId, entries) {
 	const abil = /\{@actSave (\w{3})/.exec(txt)?.[1] ??
 		ABILITY_NAMES[/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i.exec(txt)?.[1]?.toLowerCase()];
 	if (!abil) return null;
-	const parts = findDamage(entries).slice(0, 1).map(d => damagePart(d.formula.replace(/\+\s*summonSpellLevel/g, ""), [d.type]));
+	const parts = findDamage(entries).slice(0, 1).map(d => damagePart(stripSummonLevel(d.formula), [d.type]));
 	return activity(itemId, "save", "save", {
 		save: {
 			ability: [abil],
@@ -276,7 +284,7 @@ export function convertMonster (ctx, {id, ent: m, folder = null}) {
 			abilities,
 			attributes: {
 				ac: {...armorClass(m.ac), formula: ""},
-				hp: {value: hp, max: hp, temp: 0, tempmax: 0, formula: m.hp?.formula ? m.hp.formula.replace(/\s+/g, "") : ""},
+				hp: {value: hp, max: hp, temp: 0, tempmax: 0, formula: m.hp?.formula ? cleanFormula(m.hp.formula) : ""},
 				movement: movement(m.speed),
 				senses: senses(m.senses),
 				spellcasting: m.spellcasting?.[0]?.ability ?? "",
