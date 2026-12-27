@@ -73,7 +73,7 @@ Per aggiungere un libro basta una riga in `books`.
 
 Se usi il modulo unico, disattiva e togli i moduli dei singoli libri: avresti gli stessi contenuti due volte.
 
-Requisiti dichiarati nel `module.json`: Foundry 13, dnd5e 5.0 o successivo.
+Requisiti dichiarati nel `module.json`: Foundry 13 o successivo (verificato su Foundry 14.370 con dnd5e 6.1.2), dnd5e 5.0 o successivo. I documenti sono scritti nel formato di dnd5e 5.1: alla prima attivazione Foundry li migra da solo al formato della versione installata.
 
 ## Cosa contiene
 
