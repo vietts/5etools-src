@@ -234,6 +234,17 @@ function spellcastingEntries (sc) {
 
 /* -------------------------------------------- */
 
+/**
+ * Initiative on top of the Dexterity modifier, which Foundry adds as `init.bonus`. The total comes from the
+ * site (proficiency in 2024 stat blocks, or a flat modifier).
+ */
+function initiativeBonus (m) {
+	if (m.initiative == null) return "";
+	const total = Renderer.monster.getInitiativeBonusNumber({mon: m});
+	const bonus = total == null ? 0 : total - mod(m.dex);
+	return bonus ? String(bonus) : "";
+}
+
 export function convertMonster (ctx, {id, ent: m, folder = null}) {
 	const cr = crValue(m.cr);
 	const pb = cr != null ? Parser.crToPb(String(m.cr?.cr ?? m.cr)) : 2;
@@ -264,8 +275,10 @@ export function convertMonster (ctx, {id, ent: m, folder = null}) {
 			}));
 		});
 	}
+	// 2024 stat blocks list Spellcasting under Actions, Bonus Actions, Reactions or Legendary Actions (`displayAs`)
 	(m.spellcasting || []).forEach((sc, i) => {
-		items.push(featureItem(ctx, id, `spellcasting-${i}`, {name: sc.name || "Spellcasting", entries: spellcastingEntries(sc), activationType: ""}));
+		const activationType = SECTIONS.find(([prop]) => prop === sc.displayAs)?.[1] ?? "";
+		items.push(featureItem(ctx, id, `spellcasting-${i}`, {name: sc.name || "Spellcasting", entries: spellcastingEntries(sc), activationType}));
 	});
 
 	const legRes = /Legendary Resistance \((\d+)\/Day/i.exec(textOf(m.trait));
@@ -288,6 +301,7 @@ export function convertMonster (ctx, {id, ent: m, folder = null}) {
 				movement: movement(m.speed),
 				senses: senses(m.senses),
 				spellcasting: m.spellcasting?.[0]?.ability ?? "",
+				init: {ability: "", bonus: initiativeBonus(m)},
 			},
 			details: {
 				cr,
