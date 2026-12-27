@@ -255,7 +255,7 @@ async function writeModule (ctxs, opts) {
 		description: opts.description,
 		version,
 		authors: [{name: "5etools-src"}],
-		compatibility: {minimum: "13", verified: "13"},
+		compatibility: {minimum: "13", verified: "14"},
 		relationships: {systems: [{id: "dnd5e", type: "system", compatibility: {minimum: "5.0.0"}}]},
 		packs: packs.map(p => ({
 			name: p.name,
